@@ -1,0 +1,31 @@
+{
+  "name": "veltrix-ads",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Independent marketplace and campaign service for Veltrix Ads.",
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -n web,api,worker -c blue,green,magenta \"npm run dev -w apps/web\" \"npm run start:dev -w apps/api\" \"npm run dev -w apps/worker\"",
+    "dev:web": "npm run dev -w apps/web",
+    "dev:api": "npm run start:dev -w apps/api",
+    "dev:worker": "npm run dev -w apps/worker",
+    "infra:up": "docker compose -f docker-compose.local.yml up -d",
+    "infra:down": "docker compose -f docker-compose.local.yml down",
+    "db:generate": "npm run prisma:generate -w apps/api",
+    "db:migrate": "npm run prisma:migrate:deploy -w apps/api",
+    "db:migrate:dev": "npm run prisma:migrate:dev -w apps/api",
+    "db:seed": "npm run prisma:seed -w apps/api",
+    "db:studio": "npm run prisma:studio -w apps/api",
+    "setup:local": "npm run infra:up && npm run db:migrate && npm run db:seed",
+    "build": "npm run build -w apps/web && npm run build -w apps/api && npm run build -w apps/worker",
+    "lint": "npm run lint -w apps/web && npm run lint -w apps/api && npm run lint -w apps/worker",
+    "test": "npm run test:web && npm run test -w apps/api",
+    "test:web": "npm run test -w apps/web",
+    "test:e2e": "npm run test:e2e -w apps/api"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1"
+  }
+}

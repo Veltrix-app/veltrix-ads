@@ -1,0 +1,24 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: veltrix-ads-postgres
+    environment:
+      POSTGRES_DB: veltrix_ads
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - veltrix_ads_postgres:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    container_name: veltrix-ads-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - veltrix_ads_redis:/data
+
+volumes:
+  veltrix_ads_postgres:
+  veltrix_ads_redis:

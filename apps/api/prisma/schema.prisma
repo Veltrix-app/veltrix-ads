@@ -1,0 +1,445 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  PLATFORM_USER
+  PLATFORM_ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  INVITED
+  SUSPENDED
+}
+
+enum OrganizationType {
+  ADVERTISER
+  AGENCY
+  MEDIA
+  CREATOR
+}
+
+enum MembershipRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+enum MembershipStatus {
+  ACTIVE
+  INVITED
+  REVOKED
+}
+
+enum VerificationStatus {
+  UNVERIFIED
+  PENDING
+  VERIFIED
+}
+
+enum ListingType {
+  SOCIAL_POST
+  VIDEO
+  NEWSLETTER
+  RAID
+  MEDIA_BUY
+}
+
+enum ListingStatus {
+  DRAFT
+  PUBLISHED
+  PAUSED
+  ARCHIVED
+}
+
+enum PackageStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum CampaignStatus {
+  DRAFT
+  ACTIVE
+  IN_REVIEW
+  COMPLETED
+  CANCELED
+}
+
+enum CampaignTargetStatus {
+  TARGETED
+  CONTACTED
+  IN_PROGRESS
+  APPROVED
+  DECLINED
+}
+
+enum SubmissionStatus {
+  DRAFT
+  SUBMITTED
+  REVISION_REQUESTED
+  APPROVED
+  REJECTED
+}
+
+enum ProofStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum EscrowStatus {
+  PENDING
+  FUNDED
+  HELD
+  RELEASED
+  DISPUTED
+  REFUNDED
+}
+
+enum PayoutStatus {
+  PENDING
+  READY
+  HELD
+  RELEASED
+  DISPUTED
+  REFUNDED
+}
+
+enum FinanceProvider {
+  LOCAL_MOCK
+  MANUAL
+}
+
+enum FinanceEventType {
+  ESCROW_FUNDED
+  HOLD_APPLIED
+  DISPUTE_OPENED
+  PAYOUT_RELEASED
+  ESCROW_REFUNDED
+  DISPUTE_UPDATED
+  DISPUTE_RESOLVED
+}
+
+enum DisputeStatus {
+  OPEN
+  INVESTIGATING
+  RESOLVED_RELEASED
+  RESOLVED_REFUNDED
+}
+
+enum DisputePriority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+model User {
+  id                String                 @id @default(cuid())
+  email             String                 @unique
+  displayName       String?
+  externalAuthId    String?                @unique
+  passwordHash      String?
+  passwordUpdatedAt DateTime?
+  lastLoginAt       DateTime?
+  role              UserRole               @default(PLATFORM_USER)
+  status            UserStatus             @default(ACTIVE)
+  authSessions      AuthSession[]
+  creatorProfile    CreatorProfile?
+  memberships       OrganizationMembership[]
+  ownedCampaigns    Campaign[]             @relation("UserOwnedCampaigns")
+  submissions       Submission[]           @relation("UserSubmissions")
+  openedDisputes    DisputeCase[]          @relation("DisputeOpenedByUser")
+  resolvedDisputes  DisputeCase[]          @relation("DisputeResolvedByUser")
+  financeEvents     FinanceEvent[]         @relation("FinanceEventActor")
+  createdAt         DateTime               @default(now())
+  updatedAt         DateTime               @updatedAt
+
+  @@index([status])
+}
+
+model AuthSession {
+  id         String   @id @default(cuid())
+  userId     String
+  tokenHash  String   @unique
+  expiresAt   DateTime
+  lastSeenAt DateTime @default(now())
+  createdAt  DateTime @default(now())
+  revokedAt  DateTime?
+  ipAddress  String?
+  userAgent  String?
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+}
+
+model Organization {
+  id                  String                 @id @default(cuid())
+  name                String
+  slug                String                 @unique
+  type                OrganizationType
+  billingEmail        String?
+  description         String?
+  externalPortalOrgId String?                @unique
+  memberships         OrganizationMembership[]
+  listings            Listing[]
+  campaigns           Campaign[]
+  createdAt           DateTime               @default(now())
+  updatedAt           DateTime               @updatedAt
+}
+
+model OrganizationMembership {
+  id             String           @id @default(cuid())
+  userId         String
+  organizationId String
+  role           MembershipRole   @default(MEMBER)
+  status         MembershipStatus @default(ACTIVE)
+  isDefault      Boolean          @default(false)
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  @@unique([userId, organizationId])
+  @@index([organizationId, role])
+}
+
+model CreatorProfile {
+  id                 String             @id @default(cuid())
+  userId             String             @unique
+  handle             String?            @unique
+  bio                String?
+  niches             String[]
+  verificationStatus VerificationStatus @default(UNVERIFIED)
+  responseTimeHours  Int?
+  averageEngagement  Decimal?           @db.Decimal(5, 2)
+  user               User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  listings           Listing[]
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+}
+
+model Listing {
+  id               String          @id @default(cuid())
+  organizationId   String
+  creatorProfileId String?
+  title            String
+  slug             String          @unique
+  summary          String
+  type             ListingType
+  status           ListingStatus   @default(DRAFT)
+  basePrice        Decimal         @db.Decimal(12, 2)
+  currency         String          @default("USD") @db.VarChar(3)
+  organization     Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  creatorProfile   CreatorProfile? @relation(fields: [creatorProfileId], references: [id], onDelete: SetNull)
+  packages         Package[]
+  campaignTargets  CampaignTarget[]
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  @@index([organizationId, status])
+  @@index([creatorProfileId])
+}
+
+model Package {
+  id             String        @id @default(cuid())
+  listingId      String
+  name           String
+  description    String
+  deliverables   Json?
+  turnaroundDays Int?
+  price          Decimal       @db.Decimal(12, 2)
+  currency       String        @default("USD") @db.VarChar(3)
+  status         PackageStatus @default(ACTIVE)
+  sortOrder      Int           @default(0)
+  listing        Listing       @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  campaignTargets CampaignTarget[]
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@index([listingId, sortOrder])
+}
+
+model Campaign {
+  id             String         @id @default(cuid())
+  organizationId String
+  ownerUserId    String
+  title          String
+  slug           String         @unique
+  objective      String
+  brief          String?
+  successMetric  String?
+  notes          String?
+  status         CampaignStatus @default(DRAFT)
+  budget         Decimal        @db.Decimal(12, 2)
+  currency       String         @default("USD") @db.VarChar(3)
+  startsAt       DateTime?
+  endsAt         DateTime?
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  ownerUser      User           @relation("UserOwnedCampaigns", fields: [ownerUserId], references: [id], onDelete: Restrict)
+  targets        CampaignTarget[]
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@index([organizationId, status])
+  @@index([ownerUserId, createdAt])
+}
+
+model CampaignTarget {
+  id                   String               @id @default(cuid())
+  campaignId           String
+  listingId            String
+  packageId            String?
+  listingTitleSnapshot String
+  packageNameSnapshot  String?
+  notes                String?
+  status               CampaignTargetStatus @default(TARGETED)
+  quotedPrice          Decimal?             @db.Decimal(12, 2)
+  currency             String?              @db.VarChar(3)
+  campaign             Campaign             @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  listing              Listing              @relation(fields: [listingId], references: [id], onDelete: Restrict)
+  package              Package?             @relation(fields: [packageId], references: [id], onDelete: SetNull)
+  submissions          Submission[]
+  escrowHold           EscrowHold?
+  payout               Payout?
+  disputes             DisputeCase[]
+  financeEvents        FinanceEvent[]
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
+
+  @@index([campaignId, status])
+  @@index([listingId])
+  @@index([packageId])
+}
+
+model Submission {
+  id                String           @id @default(cuid())
+  campaignTargetId  String
+  submittedByUserId String
+  headline          String
+  summary           String?
+  internalNote      String?
+  status            SubmissionStatus @default(SUBMITTED)
+  submittedAt       DateTime         @default(now())
+  reviewedAt        DateTime?
+  reviewNote        String?
+  campaignTarget    CampaignTarget   @relation(fields: [campaignTargetId], references: [id], onDelete: Cascade)
+  submittedByUser   User             @relation("UserSubmissions", fields: [submittedByUserId], references: [id], onDelete: Restrict)
+  proofs            Proof[]
+  releasePayout     Payout?          @relation("SubmissionReleasePayout")
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  @@index([campaignTargetId, status])
+  @@index([submittedByUserId, createdAt])
+}
+
+model Proof {
+  id           String      @id @default(cuid())
+  submissionId String
+  label        String
+  url          String
+  note         String?
+  status       ProofStatus @default(PENDING)
+  reviewNote   String?
+  reviewedAt   DateTime?
+  submission   Submission  @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  @@index([submissionId, status])
+}
+
+model EscrowHold {
+  id              String        @id @default(cuid())
+  campaignTargetId String       @unique
+  status          EscrowStatus  @default(PENDING)
+  provider        FinanceProvider @default(LOCAL_MOCK)
+  amount          Decimal       @db.Decimal(12, 2)
+  currency        String        @default("USD") @db.VarChar(3)
+  note            String?
+  fundedAt        DateTime?
+  heldAt          DateTime?
+  releasedAt      DateTime?
+  disputedAt      DateTime?
+  refundedAt      DateTime?
+  campaignTarget  CampaignTarget @relation(fields: [campaignTargetId], references: [id], onDelete: Cascade)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@index([status, updatedAt])
+}
+
+model Payout {
+  id                 String         @id @default(cuid())
+  campaignTargetId   String         @unique
+  releaseSubmissionId String?       @unique
+  status             PayoutStatus   @default(PENDING)
+  provider           FinanceProvider @default(LOCAL_MOCK)
+  amount             Decimal        @db.Decimal(12, 2)
+  currency           String         @default("USD") @db.VarChar(3)
+  note               String?
+  readyAt            DateTime?
+  heldAt             DateTime?
+  releasedAt         DateTime?
+  disputedAt         DateTime?
+  refundedAt         DateTime?
+  campaignTarget     CampaignTarget @relation(fields: [campaignTargetId], references: [id], onDelete: Cascade)
+  releaseSubmission  Submission?    @relation("SubmissionReleasePayout", fields: [releaseSubmissionId], references: [id], onDelete: SetNull)
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  @@index([status, updatedAt])
+  @@index([releaseSubmissionId])
+}
+
+model DisputeCase {
+  id               String         @id @default(cuid())
+  campaignTargetId String
+  openedByUserId   String
+  resolvedByUserId String?
+  status           DisputeStatus  @default(OPEN)
+  priority         DisputePriority @default(MEDIUM)
+  title            String
+  description      String?
+  resolutionNote   String?
+  openedAt         DateTime       @default(now())
+  resolvedAt       DateTime?
+  campaignTarget   CampaignTarget @relation(fields: [campaignTargetId], references: [id], onDelete: Cascade)
+  openedByUser     User           @relation("DisputeOpenedByUser", fields: [openedByUserId], references: [id], onDelete: Restrict)
+  resolvedByUser   User?          @relation("DisputeResolvedByUser", fields: [resolvedByUserId], references: [id], onDelete: SetNull)
+  financeEvents    FinanceEvent[]
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  @@index([campaignTargetId, status, openedAt])
+  @@index([openedByUserId, openedAt])
+  @@index([resolvedByUserId, resolvedAt])
+}
+
+model FinanceEvent {
+  id               String           @id @default(cuid())
+  campaignTargetId String
+  actorUserId      String?
+  disputeCaseId    String?
+  provider         FinanceProvider  @default(LOCAL_MOCK)
+  type             FinanceEventType
+  amount           Decimal          @db.Decimal(12, 2)
+  currency         String           @default("USD") @db.VarChar(3)
+  note             String?
+  occurredAt       DateTime         @default(now())
+  metadata         Json?
+  campaignTarget   CampaignTarget   @relation(fields: [campaignTargetId], references: [id], onDelete: Cascade)
+  actorUser        User?            @relation("FinanceEventActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+  disputeCase      DisputeCase?     @relation(fields: [disputeCaseId], references: [id], onDelete: SetNull)
+  createdAt        DateTime         @default(now())
+
+  @@index([campaignTargetId, occurredAt])
+  @@index([disputeCaseId, occurredAt])
+  @@index([type, occurredAt])
+}
