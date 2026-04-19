@@ -158,3 +158,22 @@ Auth and protected phase-1 endpoints:
 - Veltrix Portal is an integration point, not the owner of this domain.
 - Veltrix Ads owns its own web app, API, queue workers, and data lifecycle.
 - Shared access with the portal should happen later through SSO, organization sync, deep links, and product-level entitlements instead of shared business tables.
+
+## Hosted deployment path
+
+The recommended production stack for the current codebase is:
+
+- `GitHub` for source and deploy triggers
+- `Supabase` for Postgres
+- `Railway` for `apps/api` and `apps/worker`
+- `Vercel` for `apps/web`
+- `Upstash Redis` for worker queues
+
+The repo now assumes:
+
+- Node `22.x` across all apps
+- `DATABASE_URL` and `DIRECT_URL` are both available for Prisma
+- `apps/api` exposes `/health` for Railway healthchecks
+- `apps/web` reads `VELTRIX_ADS_API_URL` so it can target the hosted API
+
+Use [docs/deployment.md](docs/deployment.md) for the step-by-step hosted rollout sequence.

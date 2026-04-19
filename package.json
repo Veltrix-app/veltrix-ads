@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "description": "Independent marketplace and campaign service for Veltrix Ads.",
+  "engines": {
+    "node": "22.x"
+  },
   "workspaces": [
     "apps/*"
   ],
